@@ -10,7 +10,7 @@ import requests
 
 from app.models import models
 from app.schemas import schemas
-from app.core.database import engine,SessionLocal,get_db,Base
+from app.core.database import engine,AsyncSessionLocal,get_db,Base
 from sqlalchemy.orm import Session
 import pandas as pd
 from app.utils.utils import CCAvenueEncryptDecrypt, NCCAvenueEncryptDecrypt,parse_xml,generate_request_id,get_julian_date,xml_to_dict

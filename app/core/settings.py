@@ -1,5 +1,12 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
+from urllib.parse import quote_plus
+import os
+from dotenv import load_dotenv
+load_dotenv()
+
+
+safe_password = quote_plus(os.getenv("DB_PASSWORD", ""))
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
@@ -17,12 +24,15 @@ class Settings(BaseSettings):
     DB_NAME: str = "bbpsdb"
     DB_USERNAME: str = "bbpsuser"
     DB_PASSWORD: str
+    
+    DB_DSN: str = f"postgresql+asyncpg://{os.getenv('DB_USERNAME')}:{safe_password}@{os.getenv('DB_HOST')}:{int(os.getenv('DB_PORT',0))}/{os.getenv('DB_NAME')}"
 
     # Alternative: Full Database URL
     DATABASE_URL: Optional[str] = None
 
     # Redis (for caching and rate limiting)
     REDIS_URL: str = "redis://localhost:6379/0"
+    # REDIS_PASSWORD:str
 
     # BBPS API Configuration
     BBPS_BASE_URL: str
@@ -80,3 +90,5 @@ class Settings(BaseSettings):
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",")]
 
 settings = Settings()
+
+

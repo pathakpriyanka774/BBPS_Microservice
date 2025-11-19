@@ -38,7 +38,7 @@ engine: AsyncEngine = create_async_engine(
         },
     },
     # Use QueuePool for production
-    poolclass=QueuePool if not settings.DEBUG else NullPool,
+    # poolclass=QueuePool if not settings.DEBUG else NullPool,
 )
 
 # Create async session factory

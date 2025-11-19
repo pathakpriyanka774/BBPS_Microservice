@@ -83,8 +83,8 @@ app = FastAPI(
     - Optimized SQL queries
     """,
     version="2.0.0 - Async Optimized",
-    docs_url="/docs" if settings.DEBUG else None,
-    redoc_url="/redoc" if settings.DEBUG else None,
+    docs_url="/docs" ,
+    redoc_url="/redoc",
     lifespan=lifespan,
 )
 

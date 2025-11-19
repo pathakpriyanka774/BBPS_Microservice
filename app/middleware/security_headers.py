@@ -29,12 +29,22 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             # Referrer policy
             "Referrer-Policy": "strict-origin-when-cross-origin",
             # Content Security Policy
+            # "Content-Security-Policy": (
+            #     "default-src 'self'; "
+            #     "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+            #     "style-src 'self' 'unsafe-inline'; "
+            #     "img-src 'self' data: https:; "
+            #     "font-src 'self' data:; "
+            #     "connect-src 'self'"
+            # ),
+            
+            # NEW (allows Swagger UI CDN)
             "Content-Security-Policy": (
                 "default-src 'self'; "
-                "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
-                "style-src 'self' 'unsafe-inline'; "
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "
+                "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
                 "img-src 'self' data: https:; "
-                "font-src 'self' data:; "
+                "font-src 'self' data: https://cdn.jsdelivr.net; "
                 "connect-src 'self'"
             ),
             # Permissions policy (formerly Feature-Policy)
@@ -53,7 +63,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             response.headers[header] = value
 
         # Remove server header (don't reveal server info)
-        response.headers.pop("server", None)
+        
+        if "server" in response.headers:
+            del response.headers["server"]
+        # response.headers.pop("server", None)
 
         return response
 
