@@ -184,25 +184,25 @@ def get_banks(db: Session = Depends(get_db)):
 
         }
         
-    except Excption as e:
+    except Exception as e:
         return {
             "success":False,
             "message":"Something went wrong please try after some time"
         }
-    
+
 @app.post("/get-all-branchs")
 def get_banks(bank:schemas.BankBranchIn,db: Session = Depends(get_db)):
-    
+
     try:
         getallbanks = db.query(models.BanksIFSCS).filter(models.BanksIFSCS.bankName==bank.bankName).all()
-        
+
         return {
             "success":True,
             "records": [schemas.BanksIFSCS.from_orm(bankobj) for bankobj in getallbanks]
 
         }
-        
-    except Excption as e:
+
+    except Exception as e:
         return {
             "success":False,
             "message":"Something went wrong please try after some time"

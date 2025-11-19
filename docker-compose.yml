@@ -1,0 +1,138 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: bbps_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-bbpsdb}
+      POSTGRES_USER: ${DB_USERNAME:-bbpsuser}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=en_US.UTF-8"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - bbps_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-bbpsuser} -d ${DB_NAME:-bbpsdb}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: bbps_redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redispass}
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - bbps_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # BBPS Microservice Application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bbps_app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      # Application
+      APP_NAME: ${APP_NAME:-BBPS Payment Gateway API}
+      DEBUG: ${DEBUG:-False}
+      HOST: 0.0.0.0
+      PORT: 8000
+
+      # Database (PostgreSQL)
+      DB_DRIVER: postgresql+asyncpg
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-bbpsdb}
+      DB_USERNAME: ${DB_USERNAME:-bbpsuser}
+      DB_PASSWORD: ${DB_PASSWORD:-changeme}
+
+      # Redis
+      REDIS_URL: redis://:${REDIS_PASSWORD:-redispass}@redis:6379/0
+
+      # BBPS API
+      BBPS_BASE_URL: ${BBPS_BASE_URL}
+      BBPS_AGENT_ID: ${BBPS_AGENT_ID}
+      ACCESS_CODE: ${ACCESS_CODE}
+      INSTITUTE_ID: ${INSTITUTE_ID}
+      VERSION: ${VERSION:-1.0}
+      CCA_ENCRYPTION_KEY: ${CCA_ENCRYPTION_KEY}
+
+      # Security
+      SECRET_KEY: ${SECRET_KEY}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+
+      # CORS
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+
+      # Logging
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FILE: /app/logs/app.log
+    volumes:
+      - ./logs:/app/logs
+      - ./uploads:/app/uploads
+    ports:
+      - "8000:8000"
+    networks:
+      - bbps_network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Nginx Reverse Proxy (Optional but recommended for production)
+  nginx:
+    image: nginx:alpine
+    container_name: bbps_nginx
+    restart: unless-stopped
+    depends_on:
+      - app
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      - bbps_network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  bbps_network:
+    driver: bridge
+    name: bbps_network
+
+volumes:
+  postgres_data:
+    name: bbps_postgres_data
+  redis_data:
+    name: bbps_redis_data
