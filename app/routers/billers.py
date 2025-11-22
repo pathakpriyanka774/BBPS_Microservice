@@ -6,7 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models import models
+# from app.models import models
+import app.models.optimized_models as models
+
 from app.schemas import schemas
 from app.services.biller_service import biller_service
 from app.exceptions import BillerNotFoundException

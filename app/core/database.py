@@ -11,14 +11,20 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.pool import NullPool, QueuePool
 from app.core.settings import settings
+from urllib.parse import quote_plus
 
 logger = logging.getLogger(__name__)
 
+
+safe_password = quote_plus(settings.DB_PASSWORD)
 # Construct PostgreSQL async URL
 SQLALCHEMY_DATABASE_URL = (
-    f"postgresql+asyncpg://{settings.DB_USERNAME}:{settings.DB_PASSWORD}"
+    f"postgresql+asyncpg://{settings.DB_USERNAME}:{safe_password}"
     f"@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}"
 )
+
+
+
 
 # Create async engine with optimizations
 engine: AsyncEngine = create_async_engine(

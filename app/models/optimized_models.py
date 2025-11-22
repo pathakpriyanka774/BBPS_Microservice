@@ -38,6 +38,7 @@ class Biller(Base):
 
     blr_id = Column(String(50), primary_key=True)
     blr_name = Column(String(255), nullable=False)
+    blr_alias_name = Column(String(255), nullable=False)
     blr_category_name = Column(String(255), nullable=False)
     blr_coverage = Column(String(255))
 

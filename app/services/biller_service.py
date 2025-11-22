@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 from typing import List, Optional
 from sqlalchemy.orm import Session
 
-from app.models import models
+import app.models.optimized_models as models
 from app.exceptions import BillerNotFoundException
 from app.services.bbps_api_service import bbps_api_service
 
