@@ -5,8 +5,9 @@ Handles bill fetching from BBPS API with tracking and history storage.
 
 import logging
 from decimal import Decimal
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any,Tuple
 import xml.etree.ElementTree as ET
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -80,6 +81,7 @@ class BillFetchRequest(BaseModel):
 
     # Customer info
     customer_mobile: str = Field(..., description="Customer mobile number")
+    customer_email: Optional[str] = Field(None, description="Customer email (optional)")
 
     # Optional
     amount: Optional[str] = Field(None, description="Amount for recharge billers")
@@ -264,6 +266,102 @@ def parse_bill_fetch_response(response_xml: str) -> Dict[str, Any]:
     return result
 
 
+def validate_input_params(
+    input_params: Dict[str, str],
+    biller_input_params_xml: Optional[str]
+) -> Tuple[bool, List[str]]:
+    """
+    Validate input parameters against biller configuration.
+
+    Args:
+        input_params: User-provided input parameters {param_name: param_value}
+        biller_input_params_xml: XML string containing biller's input param definitions
+
+    Returns:
+        Tuple of (is_valid, list of error messages)
+    """
+    errors = []
+
+    if not biller_input_params_xml:
+        # No input params defined for this biller
+        return True, []
+
+    # Parse the biller's input param definitions
+    required_params = []
+    param_definitions = {}
+
+    try:
+        root = ET.fromstring(biller_input_params_xml)
+        for param_elem in root.findall('paramInfo'):
+            param_name = _get_text(param_elem, 'paramName', '')
+            if not param_name:
+                continue
+
+            is_optional = _get_text(param_elem, 'isOptional', 'false').lower() == 'true'
+            param_def = {
+                'param_name': param_name,
+                'data_type': _get_text(param_elem, 'dataType'),
+                'is_optional': is_optional,
+                'min_length': _get_int(param_elem, 'minLength'),
+                'max_length': _get_int(param_elem, 'maxLength'),
+                'regex': _get_text(param_elem, 'regEx'),  # Note: regEx in XML
+                'param_values': _get_param_values(param_elem),
+            }
+            param_definitions[param_name] = param_def
+
+            if not is_optional:
+                required_params.append(param_name)
+
+    except ET.ParseError as e:
+        logger.error(f"Error parsing biller input params XML: {e}")
+        return False, [f"Invalid biller configuration: {str(e)}"]
+
+    # Check for missing required parameters
+    for required_param in required_params:
+        if required_param not in input_params:
+            errors.append(f"Missing required parameter: {required_param}")
+
+    # Validate each provided parameter
+    for param_name, param_value in input_params.items():
+        if param_name not in param_definitions:
+            # Unknown parameter - could be a warning but we'll allow it
+            logger.warning(f"Unknown parameter provided: {param_name}")
+            continue
+
+        param_def = param_definitions[param_name]
+
+        # Validate data type
+        data_type = param_def.get('data_type')
+        if data_type == 'NUMERIC':
+            if not param_value.isdigit():
+                errors.append(f"Parameter '{param_name}' must be numeric")
+
+        # Validate min length
+        min_length = param_def.get('min_length')
+        if min_length is not None and len(param_value) < min_length:
+            errors.append(f"Parameter '{param_name}' must be at least {min_length} characters")
+
+        # Validate max length
+        max_length = param_def.get('max_length')
+        if max_length is not None and len(param_value) > max_length:
+            errors.append(f"Parameter '{param_name}' must be at most {max_length} characters")
+
+        # Validate regex pattern
+        regex_pattern = param_def.get('regex')
+        if regex_pattern:
+            try:
+                if not re.match(regex_pattern, param_value):
+                    errors.append(f"Parameter '{param_name}' does not match required pattern")
+            except re.error as e:
+                logger.warning(f"Invalid regex pattern for {param_name}: {e}")
+
+        # Validate allowed values
+        allowed_values = param_def.get('param_values')
+        if allowed_values and param_value not in allowed_values:
+            errors.append(f"Parameter '{param_name}' must be one of: {', '.join(allowed_values)}")
+
+    return len(errors) == 0, errors
+
 # ============================================
 # API Endpoints
 # ============================================
@@ -308,6 +406,149 @@ async def get_biller_input_params(
     )
 
 
+# @router.post("/fetch", response_model=BillFetchResponse)
+# async def fetch_bill(
+#     request: BillFetchRequest,
+#     db: AsyncSession = Depends(get_db),
+# ):
+#     """
+#     Fetch bill from BBPS API.
+
+#     Requires:
+#     - app_provider: Company code (LCR, ODH, etc.)
+#     - fetched_by_user: User ID initiating the fetch
+#     - reference_no: User-supplied reference number
+#     - biller_id: Target biller ID
+#     - input_params: Biller-specific input parameters
+#     - customer_mobile: Customer's mobile number
+
+#     The request is sent to BBPS API, and both request and response are stored
+#     in the database for tracking and auditing.
+#     """
+#     logger.info(f"Bill fetch request from {request.app_provider}/{request.fetched_by_user} for biller {request.biller_id}")
+
+#     # Validate biller exists and get configuration
+#     query = select(BillerConfiguration).where(BillerConfiguration.biller_id == request.biller_id)
+#     result = await db.execute(query)
+#     config = result.scalar_one_or_none()
+
+#     if not config:
+#         raise HTTPException(
+#             status_code=404,
+#             detail=f"Biller not found: {request.biller_id}"
+#         )
+
+#     # Prepare agent device info
+#     agent_device_info = {
+#         'ip': request.agent_device_info.ip if request.agent_device_info else '127.0.0.1',
+#         'initChannel': request.agent_device_info.init_channel if request.agent_device_info else 'INT',
+#     }
+#     if request.agent_device_info and request.agent_device_info.mac:
+#         agent_device_info['mac'] = request.agent_device_info.mac
+
+#     # Prepare customer info
+#     customer_info = {
+#         'customerMobile': request.customer_mobile,
+#     }
+
+#     # Prepare biller info with input params
+#     biller_info = {
+#         'billerId': request.biller_id,
+#     }
+#     # Add input params to biller info
+#     for param_name, param_value in request.input_params.items():
+#         biller_info[param_name] = param_value
+
+#     # Create history record first (with PENDING status)
+#     history = BillFetchHistory(
+#         app_provider=request.app_provider,
+#         fetched_by_user=request.fetched_by_user,
+#         reference_no=request.reference_no,
+#         biller_id=request.biller_id,
+#         biller_name=config.biller_name,
+#         biller_category=config.biller_category,
+#         customer_mobile=request.customer_mobile,
+#         input_params_json=request.input_params,
+#         status="PENDING",
+#     )
+#     db.add(history)
+#     await db.commit()
+#     await db.refresh(history)
+
+#     try:
+#         # Call BBPS API
+#         response_xml = await async_bbps_api_service.fetch_bill(
+#             agent_id=settings.AGENT_ID,
+#             agent_device_info=agent_device_info,
+#             customer_info=customer_info,
+#             biller_info=biller_info,
+#             amount=request.amount,
+#         )
+
+#         # Parse response
+#         parsed_response = parse_bill_fetch_response(response_xml)
+
+#         # Update history with response
+#         history.response_xml = response_xml
+#         history.response_code = parsed_response['response_code']
+#         history.response_reason = parsed_response['response_reason']
+
+#         if parsed_response['response_code'] == '000':
+#             history.status = "SUCCESS"
+#             if parsed_response['bill_amount']:
+#                 try:
+#                     history.bill_amount = Decimal(parsed_response['bill_amount'])
+#                 except (ValueError, TypeError):
+#                     history.bill_amount = None
+#             history.bill_date = parsed_response['bill_date']
+#             history.bill_number = parsed_response['bill_number']
+#             history.bill_period = parsed_response['bill_period']
+#             history.customer_name = parsed_response['customer_name']
+#             history.due_date = parsed_response['due_date']
+#             history.additional_info_json = parsed_response['additional_info']
+#             history.amount_options_json = parsed_response['amount_options']
+#         else:
+#             history.status = "FAILED"
+#             history.error_message = parsed_response['response_reason']
+
+#         await db.commit()
+
+#         return BillFetchResponse(
+#             success=parsed_response['response_code'] == '000',
+#             message=parsed_response['response_reason'] or 'Bill fetch completed',
+#             fetch_id=history.id,
+#             biller_id=request.biller_id,
+#             reference_no=request.reference_no,
+#             response_code=parsed_response['response_code'],
+#             response_reason=parsed_response['response_reason'],
+#             bill_amount=float(history.bill_amount) if history.bill_amount else None,
+#             bill_date=parsed_response['bill_date'],
+#             bill_number=parsed_response['bill_number'],
+#             bill_period=parsed_response['bill_period'],
+#             customer_name=parsed_response['customer_name'],
+#             due_date=parsed_response['due_date'],
+#             additional_info=parsed_response['additional_info'],
+#             amount_options=parsed_response['amount_options'],
+#         )
+
+#     except BBPSException as e:
+#         # Update history with error
+#         history.status = "FAILED"
+#         history.error_message = e.message
+#         await db.commit()
+
+#         raise HTTPException(status_code=e.status_code, detail=e.message)
+
+#     except Exception as e:
+#         # Update history with error
+#         history.status = "FAILED"
+#         history.error_message = str(e)
+#         await db.commit()
+
+#         logger.error(f"Error during bill fetch: {e}", exc_info=True)
+#         raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.post("/fetch", response_model=BillFetchResponse)
 async def fetch_bill(
     request: BillFetchRequest,
@@ -324,7 +565,8 @@ async def fetch_bill(
     - input_params: Biller-specific input parameters
     - customer_mobile: Customer's mobile number
 
-    The request is sent to BBPS API, and both request and response are stored
+    The request validates input parameters against biller configuration,
+    then sends to BBPS API. Both request and response are stored
     in the database for tracking and auditing.
     """
     logger.info(f"Bill fetch request from {request.app_provider}/{request.fetched_by_user} for biller {request.biller_id}")
@@ -340,7 +582,22 @@ async def fetch_bill(
             detail=f"Biller not found: {request.biller_id}"
         )
 
-    # Prepare agent device info
+    # Validate input parameters against biller configuration
+    is_valid, validation_errors = validate_input_params(
+        request.input_params,
+        config.biller_input_params_xml
+    )
+
+    if not is_valid:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": "Input parameter validation failed",
+                "errors": validation_errors
+            }
+        )
+
+    # Prepare agent device info as per BBPS documentation
     agent_device_info = {
         'ip': request.agent_device_info.ip if request.agent_device_info else '127.0.0.1',
         'initChannel': request.agent_device_info.init_channel if request.agent_device_info else 'INT',
@@ -352,14 +609,8 @@ async def fetch_bill(
     customer_info = {
         'customerMobile': request.customer_mobile,
     }
-
-    # Prepare biller info with input params
-    biller_info = {
-        'billerId': request.biller_id,
-    }
-    # Add input params to biller info
-    for param_name, param_value in request.input_params.items():
-        biller_info[param_name] = param_value
+    if request.customer_email:
+        customer_info['customerEmail'] = request.customer_email
 
     # Create history record first (with PENDING status)
     history = BillFetchHistory(
@@ -378,13 +629,13 @@ async def fetch_bill(
     await db.refresh(history)
 
     try:
-        # Call BBPS API
+        # Call BBPS API with correct format
         response_xml = await async_bbps_api_service.fetch_bill(
             agent_id=settings.AGENT_ID,
             agent_device_info=agent_device_info,
             customer_info=customer_info,
-            biller_info=biller_info,
-            amount=request.amount,
+            biller_id=request.biller_id,
+            input_params=request.input_params,
         )
 
         # Parse response
@@ -449,6 +700,8 @@ async def fetch_bill(
 
         logger.error(f"Error during bill fetch: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
+
+
 
 
 @router.get("/history")

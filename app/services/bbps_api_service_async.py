@@ -73,13 +73,17 @@ class AsyncBBPSAPIService:
             # Encrypt request
             encrypted_request = self.encryptor.encrypt(xml_request)
             request_id = generate_request_id()
+            
+            # BBPS Request URL: https://api.billavenue.com/billpay/extBillCntrl/billFetchRequest/xml?accessCode=AVFD90XT81YE18GOHH&requestId=d14e4c7eAa5adA413dA9a34A98023150407&ver=1.0&instituteId=RA06
 
             # Build URL
             url = (
                 f"{self.base_url}/{path}/xml?"
-                f"accessCode={self.access_code}&requestId={request_id}"
+                f"accessCode={self.access_code}&encRequest={encrypted_request}&requestId={request_id}"
                 f"&ver={self.version}&instituteId={self.institute_id}"
             )
+            
+            # print("BBPS Request URL:", url)
 
             headers = {"Content-Type": "application/xml"}
 
@@ -94,8 +98,8 @@ class AsyncBBPSAPIService:
             )
 
             if response.status_code != 200:
-                print(response)
-                logger.error(f"BBPS API returned status code: {response.status_code}")
+                # print(response)
+                logger.error(f"BBPS API returned status code: {response.status_code,response.text}")
                 raise BBPSException(
                     message=f"BBPS API request failed with status {response.status_code}",
                     status_code=500,
@@ -161,31 +165,62 @@ class AsyncBBPSAPIService:
 
         return await self.send_request("extMdmCntrl/mdmRequestNew", xml_request)
 
+    # async def fetch_bill(
+    #     self,
+    #     agent_id: str,
+    #     agent_device_info: dict,
+    #     customer_info: dict,
+    #     biller_info: dict,
+    #     amount: Optional[str] = None,
+    # ) -> str:
+    #     """
+    #     Fetch bill from BBPS API.
+
+    #     Args:
+    #         agent_id: Agent ID
+    #         agent_device_info: Device information
+    #         customer_info: Customer information
+    #         biller_info: Biller information
+    #         amount: Bill amount (optional)
+
+    #     Returns:
+    #         XML response string
+    #     """
+    #     xml_request = self._build_fetch_bill_xml(
+    #         agent_id, agent_device_info, customer_info, biller_info, amount
+    #     )
+    #     return await self.send_request("extBillCntrl/billFetchRequest", xml_request, save_response=True)
+
     async def fetch_bill(
         self,
         agent_id: str,
         agent_device_info: dict,
         customer_info: dict,
-        biller_info: dict,
-        amount: Optional[str] = None,
+        biller_id: str,
+        input_params: dict,
     ) -> str:
         """
         Fetch bill from BBPS API.
 
         Args:
             agent_id: Agent ID
-            agent_device_info: Device information
-            customer_info: Customer information
-            biller_info: Biller information
-            amount: Bill amount (optional)
+            agent_device_info: Device information (ip, initChannel, app, os, imei, mac)
+            customer_info: Customer information (customerMobile, customerEmail)
+            biller_id: Biller ID (14 chars)
+            input_params: Input parameters as dict {paramName: paramValue}
 
         Returns:
             XML response string
         """
         xml_request = self._build_fetch_bill_xml(
-            agent_id, agent_device_info, customer_info, biller_info, amount
+            agent_id, agent_device_info, customer_info, biller_id, input_params
         )
         return await self.send_request("extBillCntrl/billFetchRequest", xml_request, save_response=True)
+
+
+
+
+
 
     async def pay_bill(
         self,
@@ -366,31 +401,98 @@ class AsyncBBPSAPIService:
 
         return await self.send_request("enquireDeposit/fetchDetails", xml_request)
 
+    # def _build_fetch_bill_xml(
+    #     self, agent_id, agent_device_info, customer_info, biller_info, amount
+    # ) -> str:
+    #     """Build XML request for fetching bill."""
+        
+    #     print("biller info in xml builder:", biller_info)
+        
+    #     xml = '<?xml version="1.0" encoding="UTF-8"?>'
+    #     xml += "<billFetchRequest>"
+    #     xml += "<agentDeviceInfo>"
+    #     for key, value in agent_device_info.items():
+    #         xml += f"<{key}>{value}</{key}>"
+    #     xml += "</agentDeviceInfo>"
+    #     xml += f"<agentId>{agent_id}</agentId>"
+    #     xml += f"<billerId>{biller_info['billerId']}</billerId>"
+    #     xml += "<customerInfo>"
+    #     for key, value in customer_info.items():
+    #         xml += f"<{key}>{value}</{key}>"
+    #     xml += "</customerInfo>"
+    #     xml += "<inputParams>"
+    #     for key, value in biller_info.items():
+    #         xml += f"<{key}>{value}</{key}>"
+    #     xml += "</inputParams>"
+    #     xml += "</billFetchRequest>"
+    #     return xml
+
     def _build_fetch_bill_xml(
-        self, agent_id, agent_device_info, customer_info, biller_info, amount
+        self, agent_id, agent_device_info, customer_info, biller_id, input_params
     ) -> str:
-        """Build XML request for fetching bill."""
-        
-        print("biller info in xml builder:", biller_info)
-        
-        xml = '<?xml version="1.0" encoding="UTF-8"?>'
+        """
+        Build XML request for fetching bill as per BBPS API documentation.
+
+        XML Format:
+        <billFetchRequest>
+            <agentDeviceInfo>...</agentDeviceInfo>
+            <agentId>...</agentId>
+            <billerId>...</billerId>
+            <customerInfo>...</customerInfo>
+            <inputParams>
+                <input>
+                    <paramName>...</paramName>
+                    <paramValue>...</paramValue>
+                </input>
+            </inputParams>
+        </billFetchRequest>
+        """
+        xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         xml += "<billFetchRequest>"
+
+        # Agent Device Info
         xml += "<agentDeviceInfo>"
-        for key, value in agent_device_info.items():
-            xml += f"<{key}>{value}</{key}>"
+        xml += '''<app>LCRPAY</app>
+                <imei>000000000000000</imei>
+                <initChannel>MOB</initChannel>
+                <ip>160.187.80.173</ip>
+                <os>android</os>'''
+
+        # for key, value in agent_device_info.items():
+        #     xml += f"<{key}>{value}</{key}>"
         xml += "</agentDeviceInfo>"
+
+        # Agent ID
         xml += f"<agentId>{agent_id}</agentId>"
-        xml += f"<billerId>{biller_info['billerId']}</billerId>"
+
+        # Biller ID
+        xml += f"<billerId>{biller_id}</billerId>"
+
+        # Customer Info
         xml += "<customerInfo>"
         for key, value in customer_info.items():
             xml += f"<{key}>{value}</{key}>"
         xml += "</customerInfo>"
+
+        # Input Params - each param as <input><paramName>...</paramName><paramValue>...</paramValue></input>
         xml += "<inputParams>"
-        for key, value in biller_info.items():
-            xml += f"<{key}>{value}</{key}>"
+        for param_name, param_value in input_params.items():
+            xml += "<input>"
+            xml += f"<paramName>{param_name}</paramName>"
+            xml += f"<paramValue>{param_value}</paramValue>"
+            xml += "</input>"
         xml += "</inputParams>"
+
         xml += "</billFetchRequest>"
+        
+        print("Built bill fetch XML:", xml)
+
+        logger.debug(f"Built bill fetch XML: {xml}")
         return xml
+
+
+    
+
 
     def _build_pay_bill_xml(
         self, agent_id, agent_device_info, customer_info, biller_info, payment_info
