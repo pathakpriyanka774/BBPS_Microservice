@@ -190,6 +190,91 @@ def _get_text(elem: ET.Element, tag: str, default: Optional[str] = None) -> Opti
     return child.text if child is not None and child.text else default
 
 
+def extract_bill_fetch_data(response_xml: str) -> Dict[str, Any]:
+    """
+    Extract additionalInfo and billerResponse from bill fetch response XML.
+
+    This function parses the stored response_xml from BillFetchHistory
+    and extracts the additionalInfo and billerResponse sections as raw XML
+    for direct use in the bill payment request.
+
+    Args:
+        response_xml: The stored bill fetch response XML string
+
+    Returns:
+        Dict with keys:
+            - additional_info_xml: Raw XML string of <additionalInfo>...</additionalInfo>
+            - biller_response_xml: Raw XML string of <billerResponse>...</billerResponse>
+            - biller_response: Dict with billAmount, customerName, etc. for backward compatibility
+
+    Example input:
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <billFetchResponse>
+            <responseCode>000</responseCode>
+            <billerResponse>
+                <billAmount>1000</billAmount>
+                <customerName>John Doe</customerName>
+            </billerResponse>
+            <additionalInfo>
+                <info>
+                    <infoName>Max Amount</infoName>
+                    <infoValue>25000</infoValue>
+                </info>
+            </additionalInfo>
+        </billFetchResponse>
+    """
+    result = {
+        'additional_info_xml': None,
+        'biller_response_xml': None,
+        'biller_response': None,
+    }
+
+    if not response_xml:
+        return result
+
+    try:
+        root = ET.fromstring(response_xml)
+
+        # Extract additionalInfo as raw XML
+        additional_info_elem = root.find('additionalInfo')
+        if additional_info_elem is not None:
+            # Convert element back to XML string
+            result['additional_info_xml'] = ET.tostring(
+                additional_info_elem,
+                encoding='unicode',
+                method='xml'
+            )
+            logger.debug(f"Extracted additionalInfo XML: {result['additional_info_xml'][:100]}...")
+
+        # Extract billerResponse as raw XML and as dict
+        biller_response_elem = root.find('billerResponse')
+        if biller_response_elem is not None:
+            # Convert element back to XML string
+            result['biller_response_xml'] = ET.tostring(
+                biller_response_elem,
+                encoding='unicode',
+                method='xml'
+            )
+
+            # Also extract as dict for backward compatibility
+            result['biller_response'] = {
+                'billAmount': _get_text(biller_response_elem, 'billAmount', ''),
+                'customerName': _get_text(biller_response_elem, 'customerName', ''),
+                'amountOptions': _get_text(biller_response_elem, 'amountOptions', ''),
+            }
+            logger.debug(f"Extracted billerResponse: {result['biller_response']}")
+
+    except ET.ParseError as e:
+        logger.error(f"Error parsing bill fetch response XML: {e}")
+    except Exception as e:
+        logger.error(f"Error extracting bill fetch data: {e}", exc_info=True)
+
+    return result
+
+
+
+
+
 def calculate_next_due_date(
     due_date_str: Optional[str],
     billing_cycle_days: int = 30
@@ -678,6 +763,9 @@ async def pay_bill(
     fetch_requirement = config.biller_fetch_requirement or ""
     additional_info_xml = None
     bill_fetch_record = None
+    additional_info_xml = None
+    biller_response_xml = None
+    bbps_request_id = ''
 
     if not biller_adhoc and fetch_requirement.upper() == "MANDATORY":
         # Verify that a successful bill fetch exists with the same reference_no
@@ -709,6 +797,16 @@ async def pay_bill(
             f"Reference: {request.reference_no}, Fetch ID: {bill_fetch_record.id}"
         )
 
+
+        if bill_fetch_record.response_xml:
+            extracted_data = extract_bill_fetch_data(bill_fetch_record.response_xml)
+            additional_info_xml = extracted_data.get('additional_info_xml')
+            biller_response_xml = extracted_data.get('biller_response_xml')
+
+            if additional_info_xml:
+                logger.info(f"Extracted additionalInfo XML from response_xml for bill fetch record: {bill_fetch_record.id}")
+            if biller_response_xml:
+                logger.info(f"Extracted billerResponse XML from response_xml for bill fetch record: {bill_fetch_record.id}")
         # Use additional_info from bill fetch if not provided in request
         # # Per BBPS spec: Additional info from bill fetch should be passed in payment
         # if not request.additional_info and bill_fetch_record.additional_info_json:
@@ -718,6 +816,15 @@ async def pay_bill(
         additional_info_xml = bill_fetch_record.additional_info_xml
         if additional_info_xml:
             logger.info(f"Using additional_info_xml from bill fetch record: {bill_fetch_record.id}")
+            
+            
+        
+        # Get BBPS-generated request ID from bill fetch - this MUST be used in payment
+        bbps_request_id = bill_fetch_record.bbps_request_id or ''
+        if bbps_request_id:
+            logger.info(f"Using bbps_request_id from bill fetch: {bbps_request_id}")
+        else:
+            logger.warning(f"No bbps_request_id found in bill fetch record {bill_fetch_record.id}")
 
         # Also use biller_response from bill fetch if not provided
         if not request.biller_response and bill_fetch_record.bill_amount:
@@ -772,12 +879,12 @@ async def pay_bill(
     }
 
     # Prepare biller response (optional)
-    biller_response = None
-    if request.biller_response:
-        biller_response = {
-            'billAmount': request.biller_response.bill_amount or '',
-            'amountOptions': request.biller_response.amount_options or '',
-        }
+    # biller_response = None
+    # if request.biller_response:
+    #     biller_response = {
+    #         'billAmount': request.biller_response.bill_amount or '',
+    #         'amountOptions': request.biller_response.amount_options or '',
+    #     }
 
     try:
         # Call BBPS API
@@ -791,9 +898,10 @@ async def pay_bill(
             input_params=request.input_params,
             payment_info=request.payment_info,
             payment_method=payment_method,
+            request_id=bbps_request_id, 
             # additional_info=request.additional_info,
             additional_info_xml=additional_info_xml,
-            biller_response=biller_response,
+            biller_response_xml=biller_response_xml,
         )
 
         # Parse response

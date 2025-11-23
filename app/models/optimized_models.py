@@ -544,6 +544,8 @@ class BillFetchHistory(Base):
     app_provider = Column(String(50), nullable=False)  # LCR, ODH, etc. (company name)
     fetched_by_user = Column(String(100), nullable=False)  # User ID who initiated fetch
     reference_no = Column(String(100), nullable=False)  # User-supplied reference number
+    bbps_request_id = Column(String(100), nullable=True)  # BBPS-generated request ID (must be used in bill payment)
+
 
     # Biller info
     biller_id = Column(String(50), nullable=False)

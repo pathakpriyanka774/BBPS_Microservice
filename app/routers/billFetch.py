@@ -637,21 +637,37 @@ async def fetch_bill(
 
     try:
         # Call BBPS API with correct format
-        response_xml = await async_bbps_api_service.fetch_bill(
+        # response_xml = await async_bbps_api_service.fetch_bill(
+        #     agent_id=settings.AGENT_ID,
+        #     agent_device_info=agent_device_info,
+        #     customer_info=customer_info,
+        #     biller_id=request.biller_id,
+        #     input_params=request.input_params,
+        # )
+        
+        response_xml, bbps_request_id = await async_bbps_api_service.fetch_bill(
             agent_id=settings.AGENT_ID,
             agent_device_info=agent_device_info,
             customer_info=customer_info,
             biller_id=request.biller_id,
             input_params=request.input_params,
         )
+        
+        
+        print("BBPS Request ID:", bbps_request_id)
 
         # Parse response
         parsed_response = parse_bill_fetch_response(response_xml)
-
-        # Update history with response
+        
         history.response_xml = response_xml
+        history.bbps_request_id = bbps_request_id  # Store BBPS-generated request ID for bill payment
         history.response_code = parsed_response['response_code']
         history.response_reason = parsed_response['response_reason']
+
+        # Update history with response
+        # history.response_xml = response_xml
+        # history.response_code = parsed_response['response_code']
+        # history.response_reason = parsed_response['response_reason']
 
         if parsed_response['response_code'] == '000':
             history.status = "SUCCESS"
