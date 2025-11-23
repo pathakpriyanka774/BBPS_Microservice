@@ -334,6 +334,58 @@ class GenerateReferenceNo(Base):
     __table_args__ = (Index("ix_ref_no", "reference_no"),)
 
 
+# class BillerConfiguration(Base):
+#     """
+#     Biller configuration from BBPS MDM (Master Data Management).
+#     Stores all biller info fields as per BBPS API Integration Document.
+#     """
+
+#     __tablename__ = "biller_configuration"
+
+#     id = Column(Integer, primary_key=True, autoincrement=True)
+#     biller_id = Column(String(14), unique=True, nullable=False, index=True)
+
+#     # Basic biller info
+#     biller_name = Column(String(255), nullable=True)
+#     biller_category = Column(String(100), nullable=True)
+#     biller_adhoc = Column(Boolean, nullable=True)  # true/false - accepts ad-hoc payments
+#     biller_coverage = Column(String(50), nullable=True)  # IND, State/UT, City/District
+#     biller_description = Column(Text, nullable=True)
+
+#     # Fetch and validation requirements
+#     biller_fetch_requirement = Column(String(50), nullable=True)  # MANDATORY, OPTIONAL, NOT_SUPPORTED
+#     biller_payment_exactness = Column(String(50), nullable=True)  # Exact, Exact and above, Exact and below
+#     biller_support_bill_validation = Column(String(50), nullable=True)  # MANDATORY, OPTIONAL, NOT_SUPPORTED
+
+#     # Support flags
+#     support_pending_status = Column(Boolean, nullable=True)  # Yes/No
+#     support_deemed = Column(Boolean, nullable=True)  # Yes/No
+
+#     # Timeout and amount options
+#     biller_timeout = Column(Integer, nullable=True)  # timeout in seconds
+#     biller_amount_options = Column(String(255), nullable=True)
+
+#     # Recharge and plan info
+#     recharge_amount_in_validation_request = Column(String(50), nullable=True)
+#     plan_mdm_requirement = Column(String(50), nullable=True)  # MANDATORY, OPTIONAL, NOT_SUPPORTED
+
+#     # Additional info (stored as JSON/Text for flexibility)
+#     biller_additional_info = Column(JSONB, nullable=True)
+#     biller_additional_info_payment = Column(JSONB, nullable=True)
+#     plan_additional_info = Column(JSONB, nullable=True)
+
+#     # Timestamps
+#     created_at = Column(DateTime, default=get_ist_time)
+#     updated_at = Column(DateTime, default=get_ist_time, onupdate=get_ist_time)
+
+#     # Indexes
+#     __table_args__ = (
+#         Index("ix_biller_config_category", "biller_category"),
+#         Index("ix_biller_config_coverage", "biller_coverage"),
+#         Index("ix_biller_config_fetch_req", "biller_fetch_requirement"),
+#     )
+
+
 class BillerConfiguration(Base):
     """
     Biller configuration from BBPS MDM (Master Data Management).
@@ -374,6 +426,11 @@ class BillerConfiguration(Base):
     biller_additional_info_payment = Column(JSONB, nullable=True)
     plan_additional_info = Column(JSONB, nullable=True)
 
+    # Store raw XML for complex nested structures
+    biller_input_params_xml = Column(Text, nullable=True)
+    biller_payment_channels_xml = Column(Text, nullable=True)
+    biller_payment_modes_xml = Column(Text, nullable=True)
+
     # Timestamps
     created_at = Column(DateTime, default=get_ist_time)
     updated_at = Column(DateTime, default=get_ist_time, onupdate=get_ist_time)
@@ -384,6 +441,7 @@ class BillerConfiguration(Base):
         Index("ix_biller_config_coverage", "biller_coverage"),
         Index("ix_biller_config_fetch_req", "biller_fetch_requirement"),
     )
+
 
 
 class BillerInputParam(Base):
@@ -470,6 +528,72 @@ class BillerPaymentMode(Base):
         Index("ix_payment_mode_biller_id", "biller_id"),
         Index("ix_payment_mode_name", "payment_mode"),
     )
+
+
+class BillFetchHistory(Base):
+    """
+    Bill fetch history for tracking and auditing.
+    Stores all bill fetch requests with user, app provider, and input params.
+    """
+
+    __tablename__ = "bill_fetch_history"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+
+    # App and user tracking
+    app_provider = Column(String(50), nullable=False)  # LCR, ODH, etc. (company name)
+    fetched_by_user = Column(String(100), nullable=False)  # User ID who initiated fetch
+    reference_no = Column(String(100), nullable=False)  # User-supplied reference number
+
+    # Biller info
+    biller_id = Column(String(50), nullable=False)
+    biller_name = Column(String(255), nullable=True)
+    biller_category = Column(String(100), nullable=True)
+
+    # Customer info
+    customer_mobile = Column(String(20), nullable=True)
+
+    # Input parameters stored as JSON
+    input_params_json = Column(JSONB, nullable=True)
+
+    # Request/Response tracking
+    request_xml = Column(Text, nullable=True)
+    response_xml = Column(Text, nullable=True)
+
+    # Bill response data
+    response_code = Column(String(10), nullable=True)
+    response_reason = Column(String(255), nullable=True)
+    bill_amount = Column(Numeric(18, 2), nullable=True)
+    bill_date = Column(String(50), nullable=True)
+    bill_number = Column(String(100), nullable=True)
+    bill_period = Column(String(100), nullable=True)
+    customer_name = Column(String(255), nullable=True)
+    due_date = Column(String(50), nullable=True)
+
+    # Additional response info stored as JSON
+    additional_info_json = Column(JSONB, nullable=True)
+    amount_options_json = Column(JSONB, nullable=True)
+
+    # Status
+    status = Column(String(20), nullable=False, default="PENDING")  # PENDING, SUCCESS, FAILED
+    error_message = Column(Text, nullable=True)
+
+    # Timestamps
+    fetched_at = Column(DateTime, default=get_ist_time, nullable=False)
+    created_at = Column(DateTime, default=get_ist_time)
+
+    # Indexes for efficient querying
+    __table_args__ = (
+        Index("ix_bill_fetch_app_provider", "app_provider"),
+        Index("ix_bill_fetch_user", "fetched_by_user"),
+        Index("ix_bill_fetch_ref", "reference_no"),
+        Index("ix_bill_fetch_biller", "biller_id"),
+        Index("ix_bill_fetch_status", "status"),
+        Index("ix_bill_fetch_date", "fetched_at"),
+        Index("ix_bill_fetch_app_user", "app_provider", "fetched_by_user"),
+        Index("ix_bill_fetch_app_date", "app_provider", "fetched_at"),
+    )
+
 
 
 

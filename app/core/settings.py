@@ -88,6 +88,12 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> list:
         """Convert CORS_ORIGINS string to list."""
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",")]
+    
+    
+    @property
+    def AGENT_ID(self) -> str:
+        """Get BBPS Agent ID."""
+        return self.BBPS_AGENT_ID
 
 settings = Settings()
 

@@ -94,6 +94,7 @@ class AsyncBBPSAPIService:
             )
 
             if response.status_code != 200:
+                print(response)
                 logger.error(f"BBPS API returned status code: {response.status_code}")
                 raise BBPSException(
                     message=f"BBPS API request failed with status {response.status_code}",
@@ -369,23 +370,25 @@ class AsyncBBPSAPIService:
         self, agent_id, agent_device_info, customer_info, biller_info, amount
     ) -> str:
         """Build XML request for fetching bill."""
+        
+        print("biller info in xml builder:", biller_info)
+        
         xml = '<?xml version="1.0" encoding="UTF-8"?>'
         xml += "<billFetchRequest>"
-        xml += f"<agentId>{agent_id}</agentId>"
         xml += "<agentDeviceInfo>"
         for key, value in agent_device_info.items():
             xml += f"<{key}>{value}</{key}>"
         xml += "</agentDeviceInfo>"
+        xml += f"<agentId>{agent_id}</agentId>"
+        xml += f"<billerId>{biller_info['billerId']}</billerId>"
         xml += "<customerInfo>"
         for key, value in customer_info.items():
             xml += f"<{key}>{value}</{key}>"
         xml += "</customerInfo>"
-        xml += "<billerInfo>"
+        xml += "<inputParams>"
         for key, value in biller_info.items():
             xml += f"<{key}>{value}</{key}>"
-        xml += "</billerInfo>"
-        if amount:
-            xml += f"<amount>{amount}</amount>"
+        xml += "</inputParams>"
         xml += "</billFetchRequest>"
         return xml
 
