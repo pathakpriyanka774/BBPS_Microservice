@@ -203,7 +203,7 @@ from app.middleware.logging_middleware import logging_middleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
 
 # Optimized async routers
-from app.routers import billers_optimized, banks_optimized, monitoring,billFetch,bbps_optimized, mdm_optimized
+from app.routers import billers_optimized, banks_optimized, monitoring,billFetch,bbps_optimized, mdm_optimized,billPayment
 
 # Async service cleanup
 from app.services.bbps_api_service_async import close_http_client
@@ -314,6 +314,7 @@ app.include_router(banks_optimized.router, prefix="/api/v1")
 app.include_router(bbps_optimized.router, prefix="/api/v1")
 app.include_router(mdm_optimized.router, prefix="/api/v1")
 app.include_router(billFetch.router, prefix="/api/v1")
+app.include_router(billPayment.router, prefix="/api/v1")
 
 
 @app.get("/")
@@ -339,6 +340,8 @@ async def root():
             "banks": "/api/v1/banks/",
             "bbps": "/api/v1/bbps/",
             "mdm": "/api/v1/mdm/",
+            "bill_fetch": "/api/v1/billfetch/",
+            "bill_payment": "/api/v1/billpayment/",
         },
     }
 

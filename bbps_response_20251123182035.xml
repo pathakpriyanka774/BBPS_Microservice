@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?><ExtBillPayResponse><responseCode>001</responseCode><errorInfo><error><errorCode>E0379</errorCode><errorMessage>Payment mode Wallet is disable for biller AIRT00000NATVI</errorMessage></error></errorInfo></ExtBillPayResponse>

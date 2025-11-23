@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<ExtBillPayResponse>
+    <responseCode>204</responseCode>
+    <errorInfo>
+        <error>
+            <errorCode>E210</errorCode>
+            <errorMessage>No fetch data found for given ref id.</errorMessage>
+        </error>
+    </errorInfo>
+</ExtBillPayResponse>

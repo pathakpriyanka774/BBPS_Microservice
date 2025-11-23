@@ -572,6 +572,7 @@ class BillFetchHistory(Base):
 
     # Additional response info stored as JSON
     additional_info_json = Column(JSONB, nullable=True)
+    additional_info_xml = Column(Text, nullable=True) 
     amount_options_json = Column(JSONB, nullable=True)
 
     # Status
@@ -592,6 +593,86 @@ class BillFetchHistory(Base):
         Index("ix_bill_fetch_date", "fetched_at"),
         Index("ix_bill_fetch_app_user", "app_provider", "fetched_by_user"),
         Index("ix_bill_fetch_app_date", "app_provider", "fetched_at"),
+    )
+
+
+class PaidBillHistory(Base):
+    """
+    Paid bill history for tracking successful bill payments.
+    Stores payment details with due dates for alerting users about upcoming bills.
+    """
+
+    __tablename__ = "paid_bill_history"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+
+    # App and user tracking
+    app_provider = Column(String(50), nullable=False)  # LCR, ODH, etc. (company name)
+    paid_by_user = Column(String(100), nullable=False)  # User ID who made the payment
+
+    # Biller info
+    biller_id = Column(String(50), nullable=False)
+    biller_name = Column(String(255), nullable=True)
+    biller_category = Column(String(100), nullable=True)
+
+    # Customer info
+    customer_mobile = Column(String(20), nullable=True)
+    customer_name = Column(String(255), nullable=True)
+    customer_email = Column(String(255), nullable=True)
+
+    # Input parameters stored as JSON (for re-fetching bills)
+    input_params_json = Column(JSONB, nullable=True)
+
+    # Bill details
+    bill_amount = Column(Numeric(18, 2), nullable=False)  # Amount paid in rupees
+    bill_number = Column(String(100), nullable=True)
+    bill_period = Column(String(100), nullable=True)
+    bill_date = Column(String(50), nullable=True)
+
+    # Due date tracking for alerts
+    due_date = Column(String(50), nullable=True)  # Original due date from bill
+    next_due_date = Column(DateTime, nullable=True)  # Calculated next due date for alerts
+    billing_cycle_days = Column(Integer, nullable=True)  # Billing cycle in days (30, 60, etc.)
+
+    # Payment details
+    payment_mode = Column(String(50), nullable=True)  # Cash, UPI, NetBanking, etc.
+    payment_date = Column(DateTime, default=get_ist_time, nullable=False)
+
+    # Transaction reference numbers
+    txn_reference_no = Column(String(100), nullable=True)  # BBPS transaction ref
+    approval_ref_no = Column(String(100), nullable=True)  # Approval reference
+    sent_reference_no = Column(String(100), nullable=True)  # Our reference
+
+    # Status
+    status = Column(String(20), nullable=False, default="SUCCESS")  # SUCCESS, REFUNDED
+
+    # Alert settings
+    alert_days_before = Column(Integer, nullable=True, default=5)  # Days before due to alert
+    alert_enabled = Column(Boolean, default=True)  # Whether to send alerts for this bill
+    last_alert_sent = Column(DateTime, nullable=True)  # Last time an alert was sent
+
+    # Additional info
+    additional_info_json = Column(JSONB, nullable=True)
+
+    # Timestamps
+    created_at = Column(DateTime, default=get_ist_time)
+    updated_at = Column(DateTime, default=get_ist_time, onupdate=get_ist_time)
+
+    # Indexes for efficient querying
+    __table_args__ = (
+        Index("ix_paid_bill_app_provider", "app_provider"),
+        Index("ix_paid_bill_user", "paid_by_user"),
+        Index("ix_paid_bill_biller", "biller_id"),
+        Index("ix_paid_bill_category", "biller_category"),
+        Index("ix_paid_bill_mobile", "customer_mobile"),
+        Index("ix_paid_bill_payment_date", "payment_date"),
+        Index("ix_paid_bill_next_due", "next_due_date"),
+        Index("ix_paid_bill_alert", "alert_enabled", "next_due_date"),
+        Index("ix_paid_bill_app_user", "app_provider", "paid_by_user"),
+        Index("ix_paid_bill_app_biller", "app_provider", "biller_id"),
+        Index("ix_paid_bill_txn_ref", "txn_reference_no"),
+        # Composite index for due date alerts query
+        Index("ix_paid_bill_due_alert", "app_provider", "alert_enabled", "next_due_date"),
     )
 
 

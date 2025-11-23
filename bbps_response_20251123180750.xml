@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?><ExtBillPayResponse><responseCode>001</responseCode><errorInfo><error><errorCode>E082</errorCode><errorMessage>Invalid IMEI number length</errorMessage></error><error><errorCode>E088</errorCode><errorMessage>Invalid APP name</errorMessage></error></errorInfo></ExtBillPayResponse>

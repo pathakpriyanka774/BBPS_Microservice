@@ -49,10 +49,13 @@ class AsyncBBPSAPIService:
         self.version = settings.VERSION
         self.encryptor = CCAvenueEncryptDecrypt()
 
+
+
     async def send_request(
         self,
         path: str,
         xml_request: str,
+        isRefIDRequired: str = '',
         save_response: bool = False
     ) -> Optional[str]:
         """
@@ -72,8 +75,19 @@ class AsyncBBPSAPIService:
         try:
             # Encrypt request
             encrypted_request = self.encryptor.encrypt(xml_request)
-            request_id = generate_request_id()
             
+            if len(isRefIDRequired)>0 :
+                request_id = isRefIDRequired
+                
+                # print()
+                # print("Encrypted Bill Pay Request:", encrypted_request)
+            else:
+                
+                request_id = generate_request_id()
+            
+            
+            print("Encrypted Request:", encrypted_request)
+            print("equest id being sent is Request:", request_id)
             # BBPS Request URL: https://api.billavenue.com/billpay/extBillCntrl/billFetchRequest/xml?accessCode=AVFD90XT81YE18GOHH&requestId=d14e4c7eAa5adA413dA9a34A98023150407&ver=1.0&instituteId=RA06
 
             # Build URL
@@ -218,35 +232,110 @@ class AsyncBBPSAPIService:
         return await self.send_request("extBillCntrl/billFetchRequest", xml_request, save_response=True)
 
 
-
-
-
-
+    
     async def pay_bill(
         self,
         agent_id: str,
         agent_device_info: dict,
         customer_info: dict,
-        biller_info: dict,
+        biller_id: str,
+        biller_adhoc: bool,
+        amount_info: dict,
+        input_params: dict,
         payment_info: dict,
+        payment_method: dict,
+        isRefIDRequired: str = '',
+        # additional_info: Optional[dict] = None,
+        additional_info_xml: Optional[str] = None,
+        biller_response: Optional[dict] = None,
     ) -> str:
         """
         Process bill payment via BBPS API.
 
         Args:
-            agent_id: Agent ID
-            agent_device_info: Device information
-            customer_info: Customer information
-            biller_info: Biller information
-            payment_info: Payment information
+            agent_id: Agent ID (14 characters)
+            agent_device_info: Device info with keys: app, imei, initChannel, ip, os
+            customer_info: Customer info with keys: customerEmail, customerMobile
+            biller_id: Biller ID (14 characters)
+            biller_adhoc: True for adhoc payment, False otherwise
+            amount_info: Amount details with keys:
+                - amount: Amount in paise
+                - currency: Currency code (356 for INR)
+                - CCF1: Customer convenience fee component 1
+                - custConvFee: Total customer convenience fee
+                - amountTags: Optional amount tags
+            input_params: Input parameters as key-value pairs (same as bill fetch)
+            payment_info: Payment info as key-value pairs (varies by payment mode):
+                - Internet Banking: IFSC, AccountNo
+                - Credit/Debit/Prepaid Card: CardNum, AuthCode
+                - IMPS: MMID, MobileNo
+                - NEFT: IFSC, AccountNo
+                - UPI: VPA
+                - Wallet: WalletName, MobileNo
+                - AEPS: Aadhaar, IIN
+                - Bharat QR: IFSC, AccountNo
+                - Cash: Remarks
+            payment_method: Payment method with keys:
+                - paymentMode: Payment mode code (Cash, InternetBanking, etc.)
+                - quickPay: Y/N (default N)
+                - splitPay: Y/N (default N)
+            additional_info: Optional additional info from bill fetch response
+            biller_response: Optional biller response with billAmount, amountOptions
 
         Returns:
             XML response string
         """
+        # Validate payment info based on payment mode
+        self._validate_payment_info(payment_method.get('paymentMode', ''), payment_info)
+
         xml_request = self._build_pay_bill_xml(
-            agent_id, agent_device_info, customer_info, biller_info, payment_info
+            agent_id=agent_id,
+            agent_device_info=agent_device_info,
+            customer_info=customer_info,
+            biller_id=biller_id,
+            biller_adhoc=biller_adhoc,
+            amount_info=amount_info,
+            input_params=input_params,
+            payment_info=payment_info,
+            payment_method=payment_method,
+            # additional_info=additional_info,
+            additional_info_xml=additional_info_xml,
+            biller_response=biller_response,
         )
-        return await self.send_request("extBillPayCntrl/billPayRequest", xml_request, save_response=True)
+        return await self.send_request("extBillPayCntrl/billPayRequest", xml_request,isRefIDRequired, save_response=True)
+
+
+
+
+
+    # async def pay_bill(
+    #     self,
+    #     agent_id: str,
+    #     agent_device_info: dict,
+    #     customer_info: dict,
+    #     biller_info: dict,
+    #     payment_info: dict,
+    # ) -> str:
+    #     """
+    #     Process bill payment via BBPS API.
+
+    #     Args:
+    #         agent_id: Agent ID
+    #         agent_device_info: Device information
+    #         customer_info: Customer information
+    #         biller_info: Biller information
+    #         payment_info: Payment information
+
+    #     Returns:
+    #         XML response string
+    #     """
+    #     xml_request = self._build_pay_bill_xml(
+    #         agent_id, agent_device_info, customer_info, biller_info, payment_info
+    #     )
+    #     return await self.send_request("extBillPayCntrl/billPayRequest", xml_request, save_response=True)
+
+
+
 
     async def get_transaction_status(
         self,
@@ -492,33 +581,214 @@ class AsyncBBPSAPIService:
 
 
     
-
-
     def _build_pay_bill_xml(
-        self, agent_id, agent_device_info, customer_info, biller_info, payment_info
+        self,
+        agent_id: str,
+        agent_device_info: dict,
+        customer_info: dict,
+        biller_id: str,
+        biller_adhoc: bool,
+        amount_info: dict,
+        input_params: dict,
+        payment_info: dict,
+        payment_method: dict,
+        # additional_info: Optional[dict] = None,
+        additional_info_xml: Optional[str] = None,
+        biller_response: Optional[dict] = None,
     ) -> str:
-        """Build XML request for paying bill."""
-        xml = '<?xml version="1.0" encoding="UTF-8"?>'
-        xml += "<billPayRequest>"
-        xml += f"<agentId>{agent_id}</agentId>"
+        """
+        Build XML request for paying bill per BBPS specification.
+
+        Args:
+            agent_id: Agent ID (14 characters)
+            agent_device_info: Device info with app, imei, initChannel, ip, os
+            customer_info: Customer info with customerEmail, customerMobile
+            biller_id: Biller ID (14 characters)
+            biller_adhoc: True for adhoc payment, False otherwise
+            amount_info: Amount details with amount, currency, CCF1, custConvFee
+            input_params: Input parameters as key-value pairs
+            payment_info: Payment info as key-value pairs (varies by payment mode)
+            payment_method: Payment method with paymentMode, quickPay, splitPay
+            additional_info: Optional additional info from bill fetch response
+            biller_response: Optional biller response from bill fetch (billAmount, amountOptions)
+
+        Returns:
+            XML request string
+        """
+        xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        xml += "<billPaymentRequest>"
+
+        # Additional Info (from bill fetch response, if available)
+        # xml += "<additionalInfo>"
+        # if additional_info:
+        #     for info_name, info_value in additional_info.items():
+        #         xml += "<info>"
+        #         xml += f"<infoName>{info_name}</infoName>"
+        #         xml += f"<infoValue>{info_value}</infoValue>"
+        #         xml += "</info>"
+        # xml += "</additionalInfo>"
+        
+        if additional_info_xml:
+            xml += additional_info_xml
+        else:
+            xml += "<additionalInfo></additionalInfo>"
+
+        # Agent Device Info
         xml += "<agentDeviceInfo>"
-        for key, value in agent_device_info.items():
-            xml += f"<{key}>{value}</{key}>"
+        xml += f"<app>{agent_device_info.get('app', '')}</app>"
+        xml += f"<imei>{agent_device_info.get('imei', '')}</imei>"
+        xml += f"<initChannel>{agent_device_info.get('initChannel', '')}</initChannel>"
+        xml += f"<ip>{agent_device_info.get('ip', '')}</ip>"
+        xml += f"<os>{agent_device_info.get('os', '')}</os>"
         xml += "</agentDeviceInfo>"
+
+        # Agent ID
+        xml += f"<agentId>{agent_id}</agentId>"
+
+        # Amount Info (amount in paise, currency 356 for INR)
+        xml += "<amountInfo>"
+        xml += f"<amount>{amount_info.get('amount', 0)}</amount>"
+        xml += f"<amountTags>{amount_info.get('amountTags', '')}</amountTags>"
+        xml += f"<CCF1>{amount_info.get('CCF1', '0')}</CCF1>"
+        xml += f"<currency>{amount_info.get('currency', '356')}</currency>"
+        xml += f"<custConvFee>{amount_info.get('custConvFee', '0')}</custConvFee>"
+        xml += "</amountInfo>"
+
+        # Biller ID
+        xml += f"<billerId>{biller_id}</billerId>"
+
+        # Biller Adhoc flag
+        xml += f"<billerAdhoc>{'true' if biller_adhoc else 'false'}</billerAdhoc>"
+
+        # Biller Response (from bill fetch, if available)
+        xml += "<billerResponse>"
+        if biller_response:
+            xml += f"<billAmount>{biller_response.get('billAmount', '')}</billAmount>"
+            xml += f"<amountOptions>{biller_response.get('amountOptions', '')}</amountOptions>"
+        else:
+            xml += "<billAmount></billAmount>"
+            xml += "<amountOptions></amountOptions>"
+        xml += "</billerResponse>"
+
+        # Customer Info
         xml += "<customerInfo>"
-        for key, value in customer_info.items():
-            xml += f"<{key}>{value}</{key}>"
+        xml += f"<customerEmail>{customer_info.get('customerEmail', '')}</customerEmail>"
+        xml += f"<customerMobile>{customer_info.get('customerMobile', '')}</customerMobile>"
         xml += "</customerInfo>"
-        xml += "<billerInfo>"
-        for key, value in biller_info.items():
-            xml += f"<{key}>{value}</{key}>"
-        xml += "</billerInfo>"
+
+        # Input Params (same as used in bill fetch)
+        xml += "<inputParams>"
+        for param_name, param_value in input_params.items():
+            xml += "<input>"
+            xml += f"<paramName>{param_name}</paramName>"
+            xml += f"<paramValue>{param_value}</paramValue>"
+            xml += "</input>"
+        xml += "</inputParams>"
+
+        # Payment Info (varies by payment mode)
         xml += "<paymentInfo>"
-        for key, value in payment_info.items():
-            xml += f"<{key}>{value}</{key}>"
+        for info_name, info_value in payment_info.items():
+            xml += "<info>"
+            xml += f"<infoName>{info_name}</infoName>"
+            xml += f"<infoValue>{info_value}</infoValue>"
+            xml += "</info>"
         xml += "</paymentInfo>"
-        xml += "</billPayRequest>"
+
+        # Payment Method
+        xml += "<paymentMethod>"
+        xml += f"<paymentMode>{payment_method.get('paymentMode', '')}</paymentMode>"
+        xml += f"<quickPay>{payment_method.get('quickPay', 'N')}</quickPay>"
+        xml += f"<splitPay>{payment_method.get('splitPay', 'N')}</splitPay>"
+        xml += "</paymentMethod>"
+
+        xml += "</billPaymentRequest>"
+        
+        
+        print("Built bill payment XML:", xml)
+
+
+        logger.debug(f"Built bill payment XML: {xml}")
         return xml
+
+
+
+
+
+    # def _build_pay_bill_xml(
+    #     self, agent_id, agent_device_info, customer_info, biller_info, payment_info
+    # ) -> str:
+    #     """Build XML request for paying bill."""
+    #     xml = '<?xml version="1.0" encoding="UTF-8"?>'
+    #     xml += "<billPayRequest>"
+    #     xml += f"<agentId>{agent_id}</agentId>"
+    #     xml += "<agentDeviceInfo>"
+    #     for key, value in agent_device_info.items():
+    #         xml += f"<{key}>{value}</{key}>"
+    #     xml += "</agentDeviceInfo>"
+    #     xml += "<customerInfo>"
+    #     for key, value in customer_info.items():
+    #         xml += f"<{key}>{value}</{key}>"
+    #     xml += "</customerInfo>"
+    #     xml += "<billerInfo>"
+    #     for key, value in biller_info.items():
+    #         xml += f"<{key}>{value}</{key}>"
+    #     xml += "</billerInfo>"
+    #     xml += "<paymentInfo>"
+    #     for key, value in payment_info.items():
+    #         xml += f"<{key}>{value}</{key}>"
+    #     xml += "</paymentInfo>"
+    #     xml += "</billPayRequest>"
+    #     return xml
+
+
+
+        # Payment mode to required payment info fields mapping (per BBPS spec page 42)
+    PAYMENT_MODE_REQUIRED_FIELDS = {
+        "InternetBanking": ["IFSC", "AccountNo"],
+        "CreditCard": ["CardNum", "AuthCode"],
+        "DebitCard": ["CardNum", "AuthCode"],
+        "PrepaidCard": ["CardNum", "AuthCode"],
+        "IMPS": ["MMID", "MobileNo"],
+        "NEFT": ["IFSC", "AccountNo"],
+        "UPI": ["VPA"],
+        "Wallet": ["WalletName", "MobileNo"],
+        "AEPS": ["Aadhaar", "IIN"],
+        "BharatQR": ["IFSC", "AccountNo"],
+        "Cash": ["Remarks"],
+    }
+
+    def _validate_payment_info(self, payment_mode: str, payment_info: dict) -> None:
+        """
+        Validate payment info based on payment mode per BBPS specification.
+
+        Args:
+            payment_mode: The payment mode (Cash, InternetBanking, UPI, etc.)
+            payment_info: The payment info dictionary
+
+        Raises:
+            ValueError: If required fields are missing for the payment mode
+        """
+        required_fields = self.PAYMENT_MODE_REQUIRED_FIELDS.get(payment_mode, [])
+
+        if not required_fields:
+            logger.warning(f"Unknown payment mode: {payment_mode}, skipping validation")
+            return
+
+        missing_fields = [field for field in required_fields if field not in payment_info]
+
+        if missing_fields:
+            raise ValueError(
+                f"Missing required payment info fields for {payment_mode}: {missing_fields}. "
+                f"Required fields: {required_fields}"
+            )
+
+        logger.debug(f"Payment info validated for mode {payment_mode}")
+
+
+
+
+
+
 
     def _build_biller_validation_xml(
         self, agent_id, agent_device_info, customer_info, biller_id, input_params

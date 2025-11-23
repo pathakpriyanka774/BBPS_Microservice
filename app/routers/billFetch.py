@@ -231,6 +231,7 @@ def parse_bill_fetch_response(response_xml: str) -> Dict[str, Any]:
         'customer_name': None,
         'due_date': None,
         'additional_info': None,
+        'additional_info_xml': None, 
         'amount_options': None,
     }
 
@@ -251,9 +252,15 @@ def parse_bill_fetch_response(response_xml: str) -> Dict[str, Any]:
             result['due_date'] = _get_text(biller_response, 'dueDate')
 
         # Parse additionalInfo
+        # additional_info = root.find('additionalInfo')
+        # if additional_info is not None:
+        #     result['additional_info'] = xml_to_dict(additional_info)
+        
         additional_info = root.find('additionalInfo')
         if additional_info is not None:
             result['additional_info'] = xml_to_dict(additional_info)
+            # Also store raw XML for direct use in bill payment
+            result['additional_info_xml'] = ET.tostring(additional_info, encoding='unicode')
 
         # Parse amountOptions
         amount_options = root.find('amountOptions')
@@ -659,6 +666,7 @@ async def fetch_bill(
             history.customer_name = parsed_response['customer_name']
             history.due_date = parsed_response['due_date']
             history.additional_info_json = parsed_response['additional_info']
+            history.additional_info_xml = parsed_response['additional_info_xml']
             history.amount_options_json = parsed_response['amount_options']
         else:
             history.status = "FAILED"

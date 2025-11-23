@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<ExtBillPayResponse>
+    <responseCode>205</responseCode>
+    <errorInfo>
+        <error>
+            <errorCode>DE001</errorCode>
+            <errorMessage>Invalid ENC request</errorMessage>
+        </error>
+    </errorInfo>
+</ExtBillPayResponse>
