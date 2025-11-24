@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<billFetchResponse>
+    <responseCode>000</responseCode>
+    <inputParams>
+        <input>
+            <paramName>BP Number</paramName>
+            <paramValue>7000007806</paramValue>
+        </input>
+    </inputParams>
+    <billerResponse>
+        <billAmount>199866</billAmount>
+        <billDate>2025-10-24</billDate>
+        <billNumber>100041095117</billNumber>
+        <billPeriod>MONTHLY</billPeriod>
+        <customerName>PREM</customerName>
+        <dueDate>2025-11-14</dueDate>
+    </billerResponse>
+</billFetchResponse>
