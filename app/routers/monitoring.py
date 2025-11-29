@@ -11,10 +11,12 @@ from fastapi.responses import Response
 from app.core.database import get_db
 from app.core.cache import cache
 from app.core.settings import settings
+from app.core.auth import get_current_client
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/monitoring", tags=["Monitoring"])
+router = APIRouter(prefix="/monitoring", tags=["Monitoring"],
+dependencies=[Depends(get_current_client)])
 
 # Prometheus metrics
 request_count = Counter(

@@ -15,10 +15,13 @@ from app.core.cache import cached
 from app.models.optimized_models import Biller, BillerMDM
 from app.schemas import schemas
 from app.exceptions import BillerNotFoundException
-
+from app.core.auth import get_current_client
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/billers", tags=["Billers - Optimized"])
+# router = APIRouter(prefix="/billers", tags=["Billers - Optimized"])
+router=APIRouter(prefix="/billers",
+    tags=["Billers - Optimized"],
+    dependencies=[Depends(get_current_client)])  # <---- PROTECT ALL ROUTES
 
 
 @router.get("/", response_model=List[dict])

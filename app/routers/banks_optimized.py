@@ -12,10 +12,12 @@ from app.core.database import get_db
 from app.core.cache import cached
 from app.models.optimized_models import Banks, BanksIFSCS
 from app.schemas import schemas
+from app.core.auth import get_current_client
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/banks", tags=["Banks - Optimized"])
+router = APIRouter(prefix="/banks", tags=["Banks - Optimized"],
+    dependencies=[Depends(get_current_client)])  # <---- PROTECT ALL ROUTES
 
 
 @router.get("/")

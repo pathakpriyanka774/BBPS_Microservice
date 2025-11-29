@@ -18,10 +18,12 @@ from app.models.optimized_models import BillerMDM
 from app.services.bbps_api_service_async import async_bbps_api_service
 from app.exceptions import BBPSException
 from app.utils.utils import xml_to_dict, parse_xml
+from app.core.auth import get_current_client
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/bbps", tags=["BBPS - Optimized"])
+router = APIRouter(prefix="/bbps", tags=["BBPS - Optimized"],
+    dependencies=[Depends(get_current_client)])   # <---- PROTECT ALL ROUTES
 
 
 # Request schemas

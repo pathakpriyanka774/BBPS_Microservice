@@ -23,10 +23,12 @@ from app.models.optimized_models import (
 from app.services.bbps_api_service_async import async_bbps_api_service
 from app.exceptions import BBPSException
 from app.utils.utils import xml_to_dict, parse_xml
+from app.core.auth import get_current_client
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/mdm", tags=["MDM - Optimized"])
+router = APIRouter(prefix="/mdm", tags=["MDM - Optimized"],
+dependencies=[Depends(get_current_client)])
 
 
 # Request schemas

@@ -25,10 +25,13 @@ from app.services.bbps_api_service_async import async_bbps_api_service
 from app.exceptions import BBPSException
 from app.utils.utils import xml_to_dict
 from app.core.settings import settings
+from app.core.auth import get_current_client
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/billpayment", tags=["Bill Payment"])
+router = APIRouter(prefix="/billpayment", tags=["Bill Payment"],
+dependencies=[Depends(get_current_client)]
+)
 
 
 # ============================================

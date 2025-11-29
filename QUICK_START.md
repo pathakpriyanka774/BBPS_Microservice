@@ -54,6 +54,31 @@ Expected response:
 }
 ```
 
+## 🔐 Using OAuth2 tokens in Swagger UI
+
+- The project now exposes an OAuth2 token endpoint that Swagger UI can invoke to obtain tokens automatically:
+  - Token URL: `/api/v1/auth/token` (OAuth2 password grant)
+  - Alternatively, a JSON token endpoint is available at: `/api/v1/auth/client-token`
+- To obtain a token using Swagger UI:
+  1. Open `/docs`.
+  2. Click `Authorize` in the top-right.
+  3. Under `OAuth2` (password flow), enter: `username` = your `client_id`, `password` = your `client_password`.
+  4. Click `Authorize`. Swagger will request a token and set the `Authorization: Bearer <token>` header for subsequent requests.
+
+You can still request tokens manually by posting JSON with `client_id` and `client_password` to `/api/v1/auth/client-token`.
+
+### Getting a token with curl (form-encoded) and calling secure endpoints
+
+```bash
+# Get a token using OAuth2 password grant (form-encoded)
+curl -X POST "http://localhost:8000/api/v1/auth/token" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "username=your_client_id&password=your_client_password"
+
+# Use the returned token (replace <TOKEN>) to call secure endpoints
+curl -H "Authorization: Bearer <TOKEN>" http://localhost:8000/api/v1/auth/secure/profile
+```
+
 ## 📚 Common Tasks
 
 ### Upload Billers from Excel
