@@ -213,9 +213,10 @@ async def upload_billers_csv(
                     .where(Biller.blr_id == biller['blr_id'])
                     .values(
                         blr_name=biller['blr_name'],
-                        category_id=biller['category_id'],
-                        blr_coverage=biller['blr_coverage'],
-                        is_active=True,
+                        blr_alias_name=biller['blr_alias_name'],
+                        blr_category_name=biller['blr_category_name'],
+                        blr_coverage=biller['blr_coverage']
+                        # is_active=True,
                     )
                 )
                 await db.execute(stmt)
@@ -223,25 +224,25 @@ async def upload_billers_csv(
             logger.info(f"Updated {billers_updated} existing billers")
 
         # Step 6: Deactivate billers not in CSV
-        billers_deactivated = 0
-        if deactivate_missing:
-            # Deactivate billers not in CSV
-            deactivate_stmt = (
-                update(Biller)
-                .where(
-                    and_(
-                        Biller.blr_id.notin_(csv_biller_ids),
-                        Biller.is_active == True,
-                    )
-                )
-                .values(is_active=False)
-            )
-            deactivate_result = await db.execute(deactivate_stmt)
-            billers_deactivated = deactivate_result.rowcount
-            logger.info(f"Deactivated {billers_deactivated} billers not in CSV")
+        # billers_deactivated = 0
+        # if deactivate_missing:
+        #     # Deactivate billers not in CSV
+        #     deactivate_stmt = (
+        #         update(Biller)
+        #         .where(
+        #             and_(
+        #                 Biller.blr_id.notin_(csv_biller_ids),
+        #                 Biller.is_active == True,
+        #             )
+        #         )
+        #         .values(is_active=False)
+        #     )
+        #     deactivate_result = await db.execute(deactivate_stmt)
+        #     billers_deactivated = deactivate_result.rowcount
+        #     logger.info(f"Deactivated {billers_deactivated} billers not in CSV")
 
-        # Commit transaction
-        await db.commit()
+        # # Commit transaction
+        # await db.commit()
 
         # Step 7: Get final statistics
         total_active_query = select(func.count(Biller.id)).where(
