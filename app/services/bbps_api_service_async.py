@@ -413,8 +413,8 @@ class AsyncBBPSAPIService:
 
     async def get_plan_details(
         self,
-        biller_id: str,
-        plan_type: Optional[str] = None,
+        biller_id: str
+        # plan_type: Optional[str] = None,
     ) -> str:
         """
         Get plan details from BBPS API (Plan Pull API).
@@ -427,13 +427,13 @@ class AsyncBBPSAPIService:
             XML response string
         """
         xml_request = '<?xml version="1.0" encoding="UTF-8"?>'
-        xml_request += "<planMdmRequest>"
+        xml_request += "<planDetailsRequest>"
         xml_request += f"<billerId>{biller_id}</billerId>"
-        if plan_type:
-            xml_request += f"<planType>{plan_type}</planType>"
-        xml_request += "</planMdmRequest>"
+        # if plan_type:
+        #     xml_request += f"<planType>{plan_type}</planType>"
+        xml_request += "</planDetailsRequest>"
 
-        return await self.send_request("extPlanMDM/planMdmRequest", xml_request)
+        return await self.send_request("extPlanMDM/planMdmRequest", xml_request,save_response=True)
 
     async def enquire_deposit(
         self,

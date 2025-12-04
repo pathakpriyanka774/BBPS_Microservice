@@ -204,3 +204,54 @@ class BillerConfigurationListResponse(BaseModel):
     skip: int
     limit: int
     data: List[BillerConfigurationResponse]
+    
+    
+    
+
+class BillerInfoForUIResponse(BaseModel):
+    """
+    Schema for biller information optimized for fintech app UI.
+    Provides user-friendly field names and formatted data.
+    """
+
+    # Basic biller info
+    billerId: str = Field(..., description="Unique 14-character biller ID")
+    billerName: str = Field(..., description="Display name of the biller")
+    billerCategory: Optional[str] = Field(None, description="Category (Electricity, Mobile, etc.)")
+    billerCoverage: Optional[str] = Field(None, description="Coverage area (IND, State, City)")
+    billerDescription: Optional[str] = Field(None, description="Description of the biller")
+    billerImage: Optional[str] = Field(None, description="Base64 image or URL")
+
+    # User-friendly feature flags
+    doesSupportUserInput: bool = Field(..., description="Whether biller accepts ad-hoc (custom) payment amounts")
+    doesSupportBillFetch: bool = Field(..., description="Whether biller supports bill fetch before payment")
+    isBillFetchMandatory: bool = Field(..., description="Whether bill fetch is mandatory before payment")
+    doesSupportBillValidation: bool = Field(..., description="Whether biller supports bill validation API")
+    isBillValidationMandatory: bool = Field(..., description="Whether bill validation is mandatory")
+
+    # Payment configuration
+    paymentExactness: Optional[str] = Field(None, description="Payment exactness requirement")
+    supportsPendingStatus: Optional[bool] = Field(None, description="Supports pending transaction status")
+    supportsDeemedPayment: Optional[bool] = Field(None, description="Supports deemed payment")
+    billerTimeout: Optional[int] = Field(None, description="Timeout in seconds for biller response")
+
+    # Plan support
+    supportsPlanFetch: bool = Field(..., description="Whether biller supports plan/tariff fetch")
+    isPlanFetchMandatory: bool = Field(..., description="Whether plan fetch is mandatory")
+
+    # Input parameters for the biller (parsed from XML)
+    inputParams: List[dict] = Field(default=[], description="Input parameters required for bill fetch/payment")
+
+    # Payment options (parsed from XML)
+    paymentChannels: List[dict] = Field(default=[], description="Supported payment channels with limits")
+    paymentModes: List[dict] = Field(default=[], description="Supported payment modes with limits")
+
+    # Additional configuration
+    amountOptions: Optional[str] = Field(None, description="Available amount options")
+    additionalInfo: Optional[dict] = Field(None, description="Additional biller information")
+
+    # Metadata
+    createdAt: Optional[datetime] = Field(None, description="Configuration creation timestamp")
+    updatedAt: Optional[datetime] = Field(None, description="Configuration last update timestamp")
+
+    model_config = ConfigDict(from_attributes=True)

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<billValidationResponse>
+    <responseCode>000</responseCode>
+    <responseReason>Successful</responseReason>
+    <complianceCode></complianceCode>
+    <complianceReason></complianceReason>
+    <approvalRefNo>271997964214947</approvalRefNo>
+</billValidationResponse>

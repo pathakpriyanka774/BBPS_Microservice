@@ -62,7 +62,7 @@ class BillerValidationRequest(BaseModel):
 class PlanDetailsRequest(BaseModel):
     """Request schema for plan pull API."""
     biller_id: str
-    plan_type: Optional[str] = None
+    # plan_type: Optional[str] = None
 
 
 class DepositEnquiryRequest(BaseModel):
@@ -288,8 +288,7 @@ async def get_plan_details(request: PlanDetailsRequest):
     logger.info(f"Getting plan details for biller: {request.biller_id}")
     try:
         response = await async_bbps_api_service.get_plan_details(
-            biller_id=request.biller_id,
-            plan_type=request.plan_type,
+            biller_id=request.biller_id
         )
 
         if not response:
