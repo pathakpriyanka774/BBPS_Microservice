@@ -28,7 +28,8 @@ from app.core.auth import get_current_client
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/mdm", tags=["MDM - Optimized"],
-dependencies=[Depends(get_current_client)])
+# dependencies=[Depends(get_current_client)]
+)
 
 
 # Request schemas

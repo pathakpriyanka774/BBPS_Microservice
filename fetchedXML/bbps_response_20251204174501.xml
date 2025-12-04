@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?><billValidationResponse><responseCode>200</responseCode><responseReason>Failure</responseReason><complianceCode>VE009</complianceCode><complianceReason>Customer input parameter:Customer Id min length mismatch</complianceReason></billValidationResponse>

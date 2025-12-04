@@ -19,6 +19,7 @@ from app.services.bbps_api_service_async import async_bbps_api_service
 from app.exceptions import BBPSException
 from app.utils.utils import xml_to_dict, parse_xml
 from app.core.auth import get_current_client
+from app.core.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +52,9 @@ class ComplaintTrackingRequest(BaseModel):
 
 class BillerValidationRequest(BaseModel):
     """Request schema for biller validation API."""
-    agent_id: str
-    agent_device_info: dict
-    customer_info: dict
+    # agent_id: str
+    # agent_device_info: dict
+    # customer_info: dict
     biller_id: str
     input_params: dict
 
@@ -225,7 +226,7 @@ async def track_complaint(request: ComplaintTrackingRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/validate-biller")
+@router.post("/validate-bill")
 async def validate_biller(
     request: BillerValidationRequest,
     db: AsyncSession = Depends(get_db),
@@ -237,12 +238,12 @@ async def validate_biller(
     - Async HTTP request
     - Optional MDM lookup from cache/database
     """
-    logger.info(f"Validating biller: {request.biller_id}")
+    logger.info(f"Validating bill: {request.biller_id}")
     try:
         response = await async_bbps_api_service.validate_biller(
-            agent_id=request.agent_id,
-            agent_device_info=request.agent_device_info,
-            customer_info=request.customer_info,
+            agent_id=settings.BBPS_AGENT_ID,
+            # agent_device_info=request.agent_device_info,
+            # customer_info=request.customer_info,
             biller_id=request.biller_id,
             input_params=request.input_params,
         )
